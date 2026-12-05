@@ -97,6 +97,14 @@ document.addEventListener("DOMContentLoaded", () => {
     document.addEventListener('keyup', (e) => {
         if (e.key === 'Control') presentTone(false);
     });
+
+    let resizeTimer = null;
+    window.addEventListener('resize', () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+            initCanvas();
+        }, 120);
+    });
 });
 
 // --- SES SİSTEMİ ---
@@ -534,19 +542,18 @@ let width, height;
 
 function initCanvas() {
     canvas = document.getElementById('audiogramCanvas');
+    if (!canvas) return;
     ctx = canvas.getContext('2d');
     const dpr = window.devicePixelRatio || 1;
     const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
 
-    canvas.width = rect.width * dpr;
-    canvas.height = rect.height * dpr;
-    ctx.scale(dpr, dpr);
+    canvas.width = Math.round(rect.width * dpr);
+    canvas.height = Math.round(rect.height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     width = rect.width;
     height = rect.height;
-
-    canvas.style.width = `${rect.width}px`;
-    canvas.style.height = `${rect.height}px`;
 
     drawAudiogram();
 }

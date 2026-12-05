@@ -49,9 +49,30 @@
             position: relative;
         }
 
+        .audiogram-canvas-wrap {
+            width: 100%;
+            max-width: min(100%, clamp(320px, calc(100vh - 270px), 620px));
+            margin: 0 auto;
+        }
+
+        @media (min-width: 901px) {
+            .audiogram-sticky-col {
+                position: sticky;
+                top: 84px;
+                z-index: 10;
+            }
+
+            .audiogram-container {
+                max-height: calc(100vh - 104px);
+                overflow-y: auto;
+            }
+        }
+
         canvas {
             width: 100%;
             height: auto;
+            aspect-ratio: 1 / 1;
+            display: block;
             cursor: crosshair;
         }
 
@@ -850,7 +871,7 @@
             </div>
 
             <!-- SAĞ KOLON: ODYOGRAM -->
-            <div class="panel-column" style="width: 100%;">
+            <div class="panel-column audiogram-sticky-col" style="width: 100%;">
                 <div class="audiogram-container">
                     <div
                         style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px; border-bottom:1px solid #e2e8f0; padding-bottom:10px;">
@@ -870,7 +891,9 @@
                         <span style="font-size:0.78rem; opacity:0.85;">△/□/[ /] = Maskeli semboller</span>
                     </div>
 
-                    <canvas id="audiogramCanvas" width="600" height="600"></canvas>
+                    <div class="audiogram-canvas-wrap">
+                        <canvas id="audiogramCanvas" width="600" height="600"></canvas>
+                    </div>
 
                     <div style="margin-top:15px; display:flex; justify-content:center; gap:10px; flex-wrap:wrap;">
                         <button id="mark-threshold-btn" class="tool-btn active"
@@ -884,28 +907,28 @@
                     </div>
                 </div>
 
-                <!-- Rapor Modal (Test Bitince Açılır) -->
-                <div id="report-modal"
-                    style="display:none; background:rgba(30,41,59,0.95); position:fixed; top:0; left:0; right:0; bottom:0; padding:20px; z-index:999; overflow-y:auto;">
-                    <div class="container" style="max-width:800px; margin-top:50px;">
-                        <div class="card">
-                            <h2 style="color:var(--primary); margin-top:0;">Test Sonucu</h2>
-                            <div id="ai-evaluation-result">
-                                <p>Testiniz değerlendiriliyor...</p>
-                            </div>
-                            <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:20px;">
-                                <button id="modal-secondary-btn" class="btn-back"
-                                    style="background:#334155; display:none;" onclick="closeReportModal()">Düzenlemeye
-                                    Dön</button>
-                                <button id="modal-primary-btn" class="btn-back"
-                                    onclick="handleModalPrimaryAction()">Yeni
-                                    Vaka</button>
-                                <a href="/" class="btn-back-list">Ana Sayfaya Dön</a>
-                            </div>
-                        </div>
+            </div>
+        </div>
+
+        <!-- Rapor Modal (Test Bitince Açılır) -->
+        <div id="report-modal"
+            style="display:none; background:rgba(30,41,59,0.95); position:fixed; top:0; left:0; right:0; bottom:0; padding:20px; z-index:999; overflow-y:auto;">
+            <div class="container" style="max-width:800px; margin-top:50px;">
+                <div class="card">
+                    <h2 style="color:var(--primary); margin-top:0;">Test Sonucu</h2>
+                    <div id="ai-evaluation-result">
+                        <p>Testiniz değerlendiriliyor...</p>
+                    </div>
+                    <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:20px;">
+                        <button id="modal-secondary-btn" class="btn-back"
+                            style="background:#334155; display:none;" onclick="closeReportModal()">Düzenlemeye
+                            Dön</button>
+                        <button id="modal-primary-btn" class="btn-back"
+                            onclick="handleModalPrimaryAction()">Yeni
+                            Vaka</button>
+                        <a href="/" class="btn-back-list">Ana Sayfaya Dön</a>
                     </div>
                 </div>
-
             </div>
         </div>
 
