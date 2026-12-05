@@ -250,6 +250,294 @@
             color: #3b82f6;
             opacity: 1;
         }
+
+        /* TOGGLE SWITCH (Maskeleme Aç/Kapa) */
+        .toggle-switch {
+            position: relative;
+            display: inline-block;
+            width: 48px;
+            height: 26px;
+        }
+
+        .toggle-switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+
+        .toggle-slider {
+            position: absolute;
+            cursor: pointer;
+            inset: 0;
+            background-color: #334155;
+            transition: 0.25s;
+            border-radius: 26px;
+            border: 1px solid #475569;
+        }
+
+        .toggle-slider:before {
+            position: absolute;
+            content: "";
+            height: 18px;
+            width: 18px;
+            left: 3px;
+            bottom: 3px;
+            background-color: white;
+            transition: 0.25s;
+            border-radius: 50%;
+        }
+
+        .toggle-switch input:checked+.toggle-slider {
+            background-color: #10b981;
+            border-color: #10b981;
+        }
+
+        .toggle-switch input:checked+.toggle-slider:before {
+            transform: translateX(22px);
+        }
+
+        /* MOD SEÇİCİ BAR */
+        .odyo-mode-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin-bottom: 22px;
+            padding-bottom: 14px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .odyo-mode-tabs {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .odyo-mode-btn {
+            background: rgba(30, 41, 59, 0.7);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: #94a3b8;
+            padding: 10px 18px;
+            border-radius: 10px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 0.95rem;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            transition: 0.2s;
+            font-family: inherit;
+        }
+
+        .odyo-mode-btn:hover {
+            color: white;
+            border-color: rgba(59, 130, 246, 0.4);
+        }
+
+        .odyo-mode-btn.active {
+            background: rgba(59, 130, 246, 0.2);
+            color: #60a5fa;
+            border-color: #3b82f6;
+            box-shadow: 0 4px 15px rgba(59, 130, 246, 0.2);
+        }
+
+        .odyo-mode-btn.mask-active {
+            background: rgba(245, 158, 11, 0.18);
+            color: #fbbf24;
+            border-color: #f59e0b;
+            box-shadow: 0 4px 15px rgba(245, 158, 11, 0.2);
+        }
+
+        .mode-badge {
+            background: rgba(245, 158, 11, 0.2);
+            color: #fbbf24;
+            padding: 2px 8px;
+            border-radius: 999px;
+            font-size: 0.72rem;
+            font-weight: 700;
+        }
+
+        .mask-practice-toolbar {
+            display: none;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .mask-practice-toolbar.show {
+            display: flex;
+        }
+
+        .mask-diff-select {
+            background: #1e293b;
+            color: #e2e8f0;
+            border: 1px solid #334155;
+            border-radius: 8px;
+            padding: 7px 12px;
+            font-size: 0.85rem;
+            font-family: inherit;
+            cursor: pointer;
+        }
+
+        .mask-stats-pill {
+            background: rgba(16, 185, 129, 0.12);
+            border: 1px solid rgba(16, 185, 129, 0.3);
+            color: #34d399;
+            padding: 7px 12px;
+            border-radius: 8px;
+            font-size: 0.82rem;
+            font-weight: 600;
+        }
+
+        /* MASKELEME PRATİĞİ PANELİ */
+        .mask-practice-panel {
+            display: none;
+            background: linear-gradient(145deg, rgba(30, 41, 59, 0.95), rgba(15, 23, 42, 0.95));
+            border: 1px solid rgba(245, 158, 11, 0.35);
+            border-left: 5px solid #f59e0b;
+            border-radius: 12px;
+            padding: 18px;
+        }
+
+        .mask-practice-panel.show {
+            display: block;
+        }
+
+        .faulty-records-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin: 12px 0 16px 0;
+        }
+
+        .faulty-item {
+            background: rgba(15, 23, 42, 0.7);
+            border: 1px solid #334155;
+            border-radius: 9px;
+            padding: 10px 12px;
+            cursor: pointer;
+            transition: 0.18s;
+            text-align: left;
+            width: 100%;
+            font-family: inherit;
+            color: inherit;
+        }
+
+        .faulty-item:hover {
+            border-color: #f59e0b;
+            background: rgba(245, 158, 11, 0.08);
+        }
+
+        .faulty-item.selected {
+            border-color: #3b82f6;
+            background: rgba(59, 130, 246, 0.14);
+            box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.4);
+        }
+
+        .faulty-item.fixed {
+            border-left: 4px solid #10b981;
+        }
+
+        .faulty-item-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 4px;
+        }
+
+        .faulty-item-title {
+            font-weight: 700;
+            font-size: 0.88rem;
+            color: #f8fafc;
+        }
+
+        .faulty-item-badge {
+            font-size: 0.72rem;
+            font-weight: 700;
+            padding: 2px 7px;
+            border-radius: 6px;
+        }
+
+        .faulty-item-badge.pending {
+            background: rgba(245, 158, 11, 0.2);
+            color: #fbbf24;
+        }
+
+        .faulty-item-badge.done {
+            background: rgba(16, 185, 129, 0.2);
+            color: #34d399;
+        }
+
+        .faulty-item-meta {
+            font-size: 0.78rem;
+            color: #94a3b8;
+            line-height: 1.4;
+        }
+
+        .error-type-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 7px;
+            margin-top: 8px;
+        }
+
+        .error-type-option {
+            background: rgba(15, 23, 42, 0.65);
+            border: 1px solid #334155;
+            border-radius: 8px;
+            padding: 9px 11px;
+            color: #cbd5e1;
+            font-size: 0.82rem;
+            cursor: pointer;
+            text-align: left;
+            display: flex;
+            align-items: flex-start;
+            gap: 8px;
+            transition: 0.15s;
+            font-family: inherit;
+        }
+
+        .error-type-option:hover {
+            border-color: #60a5fa;
+            color: white;
+        }
+
+        .error-type-option.selected {
+            background: rgba(59, 130, 246, 0.2);
+            border-color: #3b82f6;
+            color: white;
+            font-weight: 600;
+        }
+
+        .practice-target-banner {
+            display: none;
+            background: #fef3c7;
+            border: 1px solid #f59e0b;
+            color: #92400e;
+            padding: 10px 14px;
+            border-radius: 8px;
+            font-size: 0.84rem;
+            margin-bottom: 12px;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .practice-target-banner.show {
+            display: flex;
+        }
+
+        .audiogram-legend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            font-size: 0.8rem;
+            color: #64748b;
+            align-items: center;
+        }
     </style>
 </head>
 
@@ -281,6 +569,31 @@
 
     <div class="container">
 
+        <!-- MOD SEÇİM ÇUBUĞU -->
+        <div class="odyo-mode-bar">
+            <div class="odyo-mode-tabs">
+                <button class="odyo-mode-btn active" id="mode-tab-sim" onclick="switchOdyoMode('simulator')">
+                    <i class="fas fa-wave-square"></i> Tam Odyometri Simülatörü
+                </button>
+                <button class="odyo-mode-btn" id="mode-tab-mask" onclick="switchOdyoMode('masking-practice')">
+                    <i class="fas fa-mask"></i> Maskeleme Pratiği
+                    <span class="mode-badge">Hatalı Maskelemeyi Düzelt</span>
+                </button>
+            </div>
+            <div class="mask-practice-toolbar" id="mask-practice-toolbar">
+                <select id="mask-difficulty" class="mask-diff-select" onchange="changeMaskDifficulty()"
+                    title="Zorluk Seviyesi">
+                    <option value="all">Tüm Seviyeler</option>
+                    <option value="easy">Kolay</option>
+                    <option value="medium">Orta</option>
+                    <option value="hard">Zor</option>
+                </select>
+                <div class="mask-stats-pill" id="mask-stats-pill">
+                    <i class="fas fa-check-double"></i> Çözülen: 0 • Doğru: 0 • Seri: 0
+                </div>
+            </div>
+        </div>
+
         <div class="odyo-grid">
             <!-- SOL KOLON: KONTROLLER -->
             <div class="panel-column">
@@ -292,6 +605,9 @@
                             <h3 style="margin:0 0 5px 0; color:white;">Hasta: <span id="patient-name">Ali Y.</span></h3>
                             <div style="color:#94a3b8; font-size:0.9rem;">
                                 <span id="patient-age">45</span> Yaş • <span id="patient-gender">Erkek</span>
+                            </div>
+                            <div id="practice-case-badge"
+                                style="display:none; margin-top:6px; font-size:0.75rem; font-weight:700; color:#fbbf24;">
                             </div>
                         </div>
                         <div class="response-light" id="response-light" title="Hasta Tepkisi"></div>
@@ -310,6 +626,57 @@
                     </button>
                     <div id="hint-box"
                         style="display:none; margin-top:10px; color:#f59e0b; font-size:0.85rem; padding:8px; background:rgba(245, 158, 11, 0.1); border-radius:6px;">
+                    </div>
+                </div>
+
+                <!-- MASKELEME PRATİĞİ PANELİ (Sadece Maskeleme Pratiği Modunda Görünür) -->
+                <div class="mask-practice-panel" id="mask-practice-panel">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                        <h4
+                            style="margin:0; color:#fbbf24; font-size:0.98rem; display:flex; align-items:center; gap:7px;">
+                            <i class="fas fa-stethoscope"></i> Hatalı Maskeleme Görevi
+                        </h4>
+                        <span id="practice-progress-pill"
+                            style="font-size:0.75rem; color:#94a3b8; font-weight:600;">0/0</span>
+                    </div>
+                    <p style="margin:6px 0 0 0; color:#cbd5e1; font-size:0.8rem; line-height:1.45;">
+                        Önceki klinisyen aşağıdaki ölçümlerde maskeleme hatası yaptı. Satıra tıklayarak frekansı seçin,
+                        hatayı teşhis edin ve odyometreden doğru maskeleme ile gerçek eşiği yeniden işaretleyin.
+                    </p>
+
+                    <div class="faulty-records-list" id="faulty-records-list"></div>
+
+                    <div style="border-top:1px solid #334155; padding-top:12px;">
+                        <label style="color:#f8fafc; font-size:0.83rem; font-weight:700; display:block;">
+                            1. Yapılan Maskeleme Hatası Nedir?
+                        </label>
+                        <div class="error-type-grid" id="error-type-grid">
+                            <button type="button" class="error-type-option" data-type="unmasked"
+                                onclick="selectMaskErrorType('unmasked')">
+                                <i class="far fa-circle" style="margin-top:2px;"></i>
+                                <span><strong>Maskeleme Yapılmamış</strong><br><small style="color:#94a3b8;">Kros işitme
+                                        (gölge eğrisi) oluşmuş</small></span>
+                            </button>
+                            <button type="button" class="error-type-option" data-type="undermasking"
+                                onclick="selectMaskErrorType('undermasking')">
+                                <i class="far fa-circle" style="margin-top:2px;"></i>
+                                <span><strong>Yetersiz Maskeleme (Undermasking)</strong><br><small
+                                        style="color:#94a3b8;">Maske şiddeti karşı kulağı susturamamış</small></span>
+                            </button>
+                            <button type="button" class="error-type-option" data-type="overmasking"
+                                onclick="selectMaskErrorType('overmasking')">
+                                <i class="far fa-circle" style="margin-top:2px;"></i>
+                                <span><strong>Aşırı Maskeleme (Overmasking)</strong><br><small
+                                        style="color:#94a3b8;">Maske test kulağına sızarak eşiği
+                                        yükseltmiş</small></span>
+                            </button>
+                            <button type="button" class="error-type-option" data-type="wrong_ear"
+                                onclick="selectMaskErrorType('wrong_ear')">
+                                <i class="far fa-circle" style="margin-top:2px;"></i>
+                                <span><strong>Yanlış Kulağa Maskeleme</strong><br><small style="color:#94a3b8;">Maske
+                                        karşı kulak yerine test kulağına verilmiş</small></span>
+                            </button>
+                        </div>
                     </div>
                 </div>
 
@@ -392,7 +759,7 @@
                             <div
                                 style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
                                 <span style="color:#94a3b8; font-size:0.85rem;">Maske Tipi:</span>
-                                <select id="mask-type"
+                                <select id="mask-type" onchange="changeMaskType()"
                                     style="height:30px; width:100px; padding:0 5px; font-size:0.8rem;">
                                     <option value="NBN">NBN (Dar)</option>
                                     <option value="WN">WN (Beyaz)</option>
@@ -416,8 +783,14 @@
                                     <span
                                         style="color:#94a3b8; font-size:0.75rem; font-weight:bold; text-transform:uppercase; letter-spacing:1px;">Plato
                                         Log</span>
-                                    <span id="plateau-status"
-                                        style="font-size:0.75rem; font-weight:bold; color:#64748b;">—</span>
+                                    <div style="display:flex; align-items:center; gap:8px;">
+                                        <span id="plateau-status"
+                                            style="font-size:0.75rem; font-weight:bold; color:#64748b;">—</span>
+                                        <button type="button" onclick="clearPlateauLog()" title="Logu Temizle"
+                                            style="background:transparent; border:none; color:#64748b; cursor:pointer; font-size:0.72rem; padding:0;">
+                                            <i class="fas fa-eraser"></i>
+                                        </button>
+                                    </div>
                                 </div>
                                 <div id="plateau-log"
                                     style="font-family:'Courier New'; font-size:0.75rem; color:#94a3b8;">
@@ -437,7 +810,7 @@
                 </div>
 
                 <!-- SONUÇ RAPORU YAZMA ALANI -->
-                <div
+                <div id="sim-report-card"
                     style="background: linear-gradient(145deg, rgba(30, 41, 59, 0.9), rgba(15, 23, 42, 0.9)); border: 1px solid #334155; border-radius: 12px; padding: 20px;">
                     <label
                         style="display:flex; align-items:center; gap:8px; color:white; font-weight:600; margin-bottom:12px; font-size:1rem;">
@@ -450,8 +823,8 @@
                         style="width:100%; box-sizing:border-box; background:rgba(0,0,0,0.3); border:1px solid #475569; color:#e2e8f0; border-radius:8px; padding:12px; font-size:0.95rem; resize:vertical; font-family:inherit;"></textarea>
                 </div>
 
-                <!-- BUTONLAR -->
-                <div style="display:flex; gap:10px;">
+                <!-- BUTONLAR (Simülatör Modu) -->
+                <div id="sim-action-buttons" style="display:flex; gap:10px;">
                     <button onclick="newCase()"
                         style="flex:1; background:rgba(59,130,246,0.15); color:var(--primary); border:1px solid rgba(59,130,246,0.3); padding:15px; border-radius:10px; font-weight:bold; cursor:pointer; font-size:1rem; transition:0.2s;">
                         <i class="fas fa-sync-alt"></i> Yeni Vaka Getir
@@ -462,33 +835,50 @@
                     </button>
                 </div>
 
+                <!-- BUTONLAR (Maskeleme Pratiği Modu) -->
+                <div id="mask-action-buttons" style="display:none; gap:10px;">
+                    <button onclick="newMaskingPracticeCase(true)"
+                        style="flex:1; background:rgba(59,130,246,0.15); color:var(--primary); border:1px solid rgba(59,130,246,0.3); padding:15px; border-radius:10px; font-weight:bold; cursor:pointer; font-size:0.95rem; transition:0.2s;">
+                        <i class="fas fa-sync-alt"></i> Yeni Maskeleme Vakası
+                    </button>
+                    <button id="check-masking-btn" onclick="checkMaskingPractice()"
+                        style="flex:1; background:#f59e0b; color:#0f172a; border:none; padding:15px; border-radius:10px; font-weight:bold; cursor:pointer; font-size:0.95rem;">
+                        <i class="fas fa-check-double"></i> Düzeltmeyi Kontrol Et
+                    </button>
+                </div>
+
             </div>
 
             <!-- SAĞ KOLON: ODYOGRAM -->
             <div class="panel-column" style="width: 100%;">
                 <div class="audiogram-container">
                     <div
-                        style="display:flex; justify-content:space-between; margin-bottom:10px; border-bottom:1px solid #e2e8f0; padding-bottom:10px;">
+                        style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px; border-bottom:1px solid #e2e8f0; padding-bottom:10px;">
                         <h3 style="margin:0; color:#1e293b;">Odyogram</h3>
-                        <div style="display:flex; gap:15px; font-size:0.85rem; color:#64748b;">
-                            <div style="display:flex; align-items:center; gap:5px;"><span
-                                    style="width:12px; height:12px; border-radius:50%; border:2px solid #ef4444; display:block;"></span>
-                                Sağ (O)</div>
-                            <div style="display:flex; align-items:center; gap:5px;"><span
-                                    style="width:12px; height:12px; display:block; position:relative; width:10px; height:10px; color:#3b82f6; font-weight:bold; line-height:10px;">X</span>
-                                Sol (X)</div>
+                        <div class="audiogram-legend">
+                            <span style="color:#ef4444; font-weight:600;">O / △ Sağ Hava</span>
+                            <span style="color:#3b82f6; font-weight:600;">X / □ Sol Hava</span>
+                            <span style="color:#ef4444; font-weight:600;">&lt; / [ Sağ Kemik</span>
+                            <span style="color:#3b82f6; font-weight:600;">&gt; / ] Sol Kemik</span>
+                            <span id="legend-faulty" style="display:none; color:#d97706; font-weight:700;">! Hatalı
+                                Ölçüm</span>
                         </div>
+                    </div>
+
+                    <div id="practice-target-banner" class="practice-target-banner">
+                        <span id="practice-target-text">Hedef ölçüm seçildi.</span>
+                        <span style="font-size:0.78rem; opacity:0.85;">△/□/[ /] = Maskeli semboller</span>
                     </div>
 
                     <canvas id="audiogramCanvas" width="600" height="600"></canvas>
 
-                    <div style="margin-top:15px; display:flex; justify-content:center; gap:10px;">
-                        <button class="tool-btn active" style="background:#e2e8f0; color:#1e293b; border:none;"
-                            onclick="markThreshold()">
+                    <div style="margin-top:15px; display:flex; justify-content:center; gap:10px; flex-wrap:wrap;">
+                        <button id="mark-threshold-btn" class="tool-btn active"
+                            style="background:#e2e8f0; color:#1e293b; border:none;" onclick="markThreshold()">
                             <i class="fas fa-map-marker-alt"></i> Eşik İşaretle (Boşluk Tuşu)
                         </button>
-                        <button class="tool-btn" style="background:#fee2e2; color:#ef4444; border:none;"
-                            onclick="deletePoint()">
+                        <button id="delete-point-btn" class="tool-btn"
+                            style="background:#fee2e2; color:#ef4444; border:none;" onclick="deletePoint()">
                             <i class="fas fa-trash"></i> Son Noktayı Sil
                         </button>
                     </div>
@@ -503,9 +893,15 @@
                             <div id="ai-evaluation-result">
                                 <p>Testiniz değerlendiriliyor...</p>
                             </div>
-                            <button class="btn-back" onclick="location.reload()" style="margin-top:20px;">Yeni
-                                Vaka</button>
-                            <a href="/" class="btn-back-list">Ana Sayfaya Dön</a>
+                            <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:20px;">
+                                <button id="modal-secondary-btn" class="btn-back"
+                                    style="background:#334155; display:none;" onclick="closeReportModal()">Düzenlemeye
+                                    Dön</button>
+                                <button id="modal-primary-btn" class="btn-back"
+                                    onclick="handleModalPrimaryAction()">Yeni
+                                    Vaka</button>
+                                <a href="/" class="btn-back-list">Ana Sayfaya Dön</a>
+                            </div>
                         </div>
                     </div>
                 </div>
