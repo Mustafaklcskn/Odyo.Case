@@ -559,6 +559,114 @@
             color: #64748b;
             align-items: center;
         }
+
+        /* HER ZAMAN GÖRÜNÜR HASTA TEPKİ GÖSTERGESİ */
+        .sticky-response-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 5px 12px;
+            border-radius: 999px;
+            background: #f1f5f9;
+            border: 1px solid #cbd5e1;
+            color: #475569;
+            font-size: 0.78rem;
+            font-weight: 700;
+            transition: all 0.12s ease;
+        }
+
+        .sticky-response-pill.active {
+            background: #fee2e2;
+            border-color: #ef4444;
+            color: #b91c1c;
+            box-shadow: 0 0 14px rgba(239, 68, 68, 0.35);
+        }
+
+        .sticky-response-dot {
+            width: 11px;
+            height: 11px;
+            border-radius: 50%;
+            background: #94a3b8;
+            transition: all 0.12s ease;
+        }
+
+        .sticky-response-pill.active .sticky-response-dot {
+            background: #ef4444;
+            box-shadow: 0 0 8px #ef4444;
+        }
+
+        .device-response-strip {
+            margin-top: 10px;
+            padding: 7px 12px;
+            border-radius: 8px;
+            background: #0f172a;
+            border: 1px solid #334155;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 0.8rem;
+            color: #94a3b8;
+            font-weight: 600;
+        }
+
+        .device-response-strip.active {
+            border-color: #ef4444;
+            background: rgba(239, 68, 68, 0.14);
+            color: #fca5a5;
+        }
+
+        .device-response-led {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #334155;
+            border: 1px solid #475569;
+        }
+
+        .device-response-strip.active .device-response-led {
+            background: #ef4444;
+            border-color: #fca5a5;
+            box-shadow: 0 0 10px #ef4444;
+        }
+
+        /* PTA & ABG ÖZET ÇUBUĞU */
+        .pta-summary-bar {
+            margin-top: 14px;
+            padding: 10px 14px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            font-size: 0.78rem;
+            color: #334155;
+        }
+
+        @media (max-width: 600px) {
+            .pta-summary-bar {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .pta-ear-box {
+            background: white;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 8px 10px;
+            line-height: 1.45;
+        }
+
+        .canvas-hint-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.74rem;
+            color: #64748b;
+            margin-bottom: 6px;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
     </style>
 </head>
 
@@ -697,6 +805,13 @@
                                 <span><strong>Yanlış Kulağa Maskeleme</strong><br><small style="color:#94a3b8;">Maske
                                         karşı kulak yerine test kulağına verilmiş</small></span>
                             </button>
+                            <button type="button" class="error-type-option" data-type="masking_dilemma"
+                                onclick="selectMaskErrorType('masking_dilemma')">
+                                <i class="far fa-circle" style="margin-top:2px;"></i>
+                                <span><strong>Maskeleme İkilemi (Masking Dilemma)</strong><br><small
+                                        style="color:#94a3b8;">Bilateral ABG nedeniyle supra-aural kulaklıkla plato
+                                        oluşmuyor (İnsert gerekli)</small></span>
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -744,12 +859,32 @@
                     </div>
 
                     <button class="signal-btn" id="present-tone-btn" onmousedown="presentTone(true)"
-                        onmouseup="presentTone(false)" onmouseleave="presentTone(false)">
+                        onmouseup="presentTone(false)" onmouseleave="presentTone(false)"
+                        ontouchstart="presentTone(true); event.preventDefault();" ontouchend="presentTone(false)">
                         SİNYAL VER
                     </button>
 
+                    <div class="device-response-strip" id="device-response-strip">
+                        <span><i class="fas fa-wave-square"></i> Hasta Tepkisi</span>
+                        <span style="display:inline-flex; align-items:center; gap:6px;">
+                            <span id="device-response-text">Bekleniyor</span>
+                            <span class="device-response-led"></span>
+                        </span>
+                    </div>
+
+                    <!-- OPSİYONEL SES EFEKTİ -->
+                    <div style="margin-top:14px; display:flex; justify-content:space-between; align-items:center;">
+                        <label style="color:#cbd5e1; font-size:0.83rem; display:flex; align-items:center; gap:8px;">
+                            <i class="fas fa-volume-up" style="color:#60a5fa;"></i> Ses Efektini Aç (Kulaklık)
+                        </label>
+                        <label class="toggle-switch">
+                            <input type="checkbox" id="audio-enabled-toggle" onchange="toggleAudioOutput()">
+                            <span class="toggle-slider"></span>
+                        </label>
+                    </div>
+
                     <!-- MASKELEME -->
-                    <div style="margin-top:20px; border-top:1px solid #334155; padding-top:15px;">
+                    <div style="margin-top:16px; border-top:1px solid #334155; padding-top:15px;">
                         <div style="display:flex; justify-content:space-between; align-items:center;">
                             <label style="color:white; font-size:0.9rem; display:flex; align-items:center; gap:8px;">
                                 <i class="fas fa-mask"></i> Maskeleme (Ch 2)
@@ -781,10 +916,30 @@
                                 style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
                                 <span style="color:#94a3b8; font-size:0.85rem;">Maske Tipi:</span>
                                 <select id="mask-type" onchange="changeMaskType()"
-                                    style="height:30px; width:100px; padding:0 5px; font-size:0.8rem;">
+                                    style="height:30px; width:115px; padding:0 5px; font-size:0.8rem;">
                                     <option value="NBN">NBN (Dar)</option>
                                     <option value="WN">WN (Beyaz)</option>
                                 </select>
+                            </div>
+                            <div
+                                style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                                <span style="color:#94a3b8; font-size:0.85rem;">Kulaklık Tipi:</span>
+                                <select id="headphone-type" onchange="changeHeadphoneType()"
+                                    style="height:30px; width:135px; padding:0 5px; font-size:0.78rem;">
+                                    <option value="supra">Supra-aural (IA 40)</option>
+                                    <option value="insert">İnsert (IA 60)</option>
+                                </select>
+                            </div>
+                            <div
+                                style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                                <span style="color:#94a3b8; font-size:0.8rem;"
+                                    title="Kemik yolunda 500 Hz (+15 dB) ve 1000 Hz (+10 dB) oklüzyon etkisini dahil eder">
+                                    Okluzyon Etkisi (Klinik):
+                                </span>
+                                <label class="toggle-switch" style="transform:scale(0.85); transform-origin:right;">
+                                    <input type="checkbox" id="occlusion-toggle" onchange="toggleOcclusionEffect()">
+                                    <span class="toggle-slider"></span>
+                                </label>
                             </div>
                             <div
                                 style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;">
@@ -796,14 +951,14 @@
                                     onclick="changeMaskDb(5)">+</button>
                             </div>
 
-                            <!-- PLATO LOG -->
+                            <!-- PLATO LOG VE GÖRSEL GRAFİK -->
                             <div id="plateau-log-container"
-                                style="margin-top:10px; background:rgba(0,0,0,0.3); border-radius:8px; padding:10px; max-height:120px; overflow-y:auto;">
+                                style="margin-top:10px; background:rgba(0,0,0,0.3); border-radius:8px; padding:10px; max-height:240px; overflow-y:auto;">
                                 <div
                                     style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
                                     <span
                                         style="color:#94a3b8; font-size:0.75rem; font-weight:bold; text-transform:uppercase; letter-spacing:1px;">Plato
-                                        Log</span>
+                                        Grafiği &amp; Log</span>
                                     <div style="display:flex; align-items:center; gap:8px;">
                                         <span id="plateau-status"
                                             style="font-size:0.75rem; font-weight:bold; color:#64748b;">—</span>
@@ -813,6 +968,8 @@
                                         </button>
                                     </div>
                                 </div>
+                                <canvas id="plateauChartCanvas" width="280" height="105"
+                                    style="width:100%; height:105px; display:block; margin-bottom:8px; border-radius:6px; background:#0b1220; border:1px solid #1e293b; cursor:default;"></canvas>
                                 <div id="plateau-log"
                                     style="font-family:'Courier New'; font-size:0.75rem; color:#94a3b8;">
                                     <span style="color:#64748b;">Henüz veri yok</span>
@@ -875,12 +1032,19 @@
                 <div class="audiogram-container">
                     <div
                         style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px; border-bottom:1px solid #e2e8f0; padding-bottom:10px;">
-                        <h3 style="margin:0; color:#1e293b;">Odyogram</h3>
+                        <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+                            <h3 style="margin:0; color:#1e293b;">Odyogram</h3>
+                            <div class="sticky-response-pill" id="sticky-response-pill" title="Canlı Hasta Tepkisi">
+                                <span class="sticky-response-dot"></span>
+                                <span id="sticky-response-text">Yanıt Bekleniyor</span>
+                            </div>
+                        </div>
                         <div class="audiogram-legend">
                             <span style="color:#ef4444; font-weight:600;">O / △ Sağ Hava</span>
                             <span style="color:#3b82f6; font-weight:600;">X / □ Sol Hava</span>
                             <span style="color:#ef4444; font-weight:600;">&lt; / [ Sağ Kemik</span>
                             <span style="color:#3b82f6; font-weight:600;">&gt; / ] Sol Kemik</span>
+                            <span style="color:#475569; font-weight:600;">↓ NR</span>
                             <span id="legend-faulty" style="display:none; color:#d97706; font-weight:700;">! Hatalı
                                 Ölçüm</span>
                         </div>
@@ -891,19 +1055,40 @@
                         <span style="font-size:0.78rem; opacity:0.85;">△/□/[ /] = Maskeli semboller</span>
                     </div>
 
+                    <div class="canvas-hint-row">
+                        <span><i class="fas fa-mouse-pointer"></i> Tıkla: Frekans/dB seç • Çift tıkla: İşaretle</span>
+                        <span id="canvas-cursor-readout" style="font-weight:600; color:#3b82f6;">1000 Hz • 30 dB</span>
+                    </div>
+
                     <div class="audiogram-canvas-wrap">
                         <canvas id="audiogramCanvas" width="600" height="600"></canvas>
                     </div>
 
                     <div style="margin-top:15px; display:flex; justify-content:center; gap:10px; flex-wrap:wrap;">
                         <button id="mark-threshold-btn" class="tool-btn active"
-                            style="background:#e2e8f0; color:#1e293b; border:none;" onclick="markThreshold()">
-                            <i class="fas fa-map-marker-alt"></i> Eşik İşaretle (Boşluk Tuşu)
+                            style="background:#e2e8f0; color:#1e293b; border:none;" onclick="markThreshold(false)">
+                            <i class="fas fa-map-marker-alt"></i> Eşik İşaretle (Boşluk)
+                        </button>
+                        <button id="mark-nr-btn" class="tool-btn"
+                            style="background:#f1f5f9; color:#334155; border:1px solid #cbd5e1;"
+                            onclick="markThreshold(true)" title="Cihaz sınırında yanıt yoksa işaretle">
+                            <i class="fas fa-arrow-down"></i> Yanıt Yok (NR)
                         </button>
                         <button id="delete-point-btn" class="tool-btn"
                             style="background:#fee2e2; color:#ef4444; border:none;" onclick="deletePoint()">
                             <i class="fas fa-trash"></i> Son Noktayı Sil
                         </button>
+                    </div>
+
+                    <div class="pta-summary-bar" id="pta-summary-bar">
+                        <div class="pta-ear-box" id="pta-right-box">
+                            <strong style="color:#ef4444;">Sağ Kulak (R)</strong><br>
+                            Hava PTA: — • Kemik PTA: — • ABG: —
+                        </div>
+                        <div class="pta-ear-box" id="pta-left-box">
+                            <strong style="color:#3b82f6;">Sol Kulak (L)</strong><br>
+                            Hava PTA: — • Kemik PTA: — • ABG: —
+                        </div>
                     </div>
                 </div>
 

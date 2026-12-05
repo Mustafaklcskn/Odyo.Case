@@ -5,6 +5,8 @@
 let audioContext = null;
 let oscillator = null;
 let gainNode = null;
+let noiseSource = null;
+let noiseGainNode = null;
 
 // Durum
 let currentState = {
@@ -15,7 +17,10 @@ let currentState = {
     masking: false,
     maskDb: 0,
     maskType: 'NBN',
-    maskEar: 'left' // Maske gürültüsünün verildiği kulak
+    maskEar: 'left', // Maske gürültüsünün verildiği kulak
+    headphoneType: 'supra', // 'supra' (IA 40) | 'insert' (IA 60)
+    occlusionEnabled: false,
+    audioEnabled: false
 };
 
 // Aktif Mod ('simulator' | 'masking-practice')
@@ -105,6 +110,7 @@ document.addEventListener("DOMContentLoaded", () => {
             initCanvas();
         }, 120);
     });
+    setupCanvasInteractions();
 });
 
 // --- SES SİSTEMİ ---
@@ -117,16 +123,90 @@ function initAudio() {
     }
 }
 
+function toggleAudioOutput() {
+    const chk = document.getElementById('audio-enabled-toggle');
+    currentState.audioEnabled = !!(chk && chk.checked);
+    if (!currentState.audioEnabled) {
+        stopTone();
+    } else if (audioContext && audioContext.state === 'suspended') {
+        audioContext.resume().catch(() => { });
+    }
+}
+
 function playTone(freq, db, ear) {
     if (!audioContext) initAudio();
-    if (oscillator) stopTone();
+    if (oscillator || noiseSource) stopTone();
 
-    if (audioContext) {
-        oscillator = audioContext.createOscillator();
-        gainNode = audioContext.createGain();
+    if (currentState.audioEnabled && audioContext) {
+        try {
+            if (audioContext.state === 'suspended') {
+                audioContext.resume().catch(() => { });
+            }
+            const now = audioContext.currentTime;
 
-        oscillator.type = 'sine';
-        oscillator.frequency.value = freq;
+            // Saf ses osilatörü (konforlu ve güvenli kazanç aralığı)
+            oscillator = audioContext.createOscillator();
+            gainNode = audioContext.createGain();
+            oscillator.type = 'sine';
+            oscillator.frequency.setValueAtTime(freq, now);
+
+            const normDb = Math.max(0, Math.min(1, (db - MIN_DB) / (MAX_DB - MIN_DB)));
+            const targetGain = 0.004 + Math.pow(normDb, 1.5) * 0.11;
+            gainNode.gain.setValueAtTime(0.0001, now);
+            gainNode.gain.linearRampToValueAtTime(targetGain, now + 0.015);
+
+            if (typeof audioContext.createStereoPanner === 'function') {
+                const panner = audioContext.createStereoPanner();
+                panner.pan.setValueAtTime(ear === 'left' ? -0.85 : 0.85, now);
+                oscillator.connect(gainNode);
+                gainNode.connect(panner);
+                panner.connect(audioContext.destination);
+            } else {
+                oscillator.connect(gainNode);
+                gainNode.connect(audioContext.destination);
+            }
+            oscillator.start(now);
+
+            // Maske gürültüsü aktifse (NBN veya WN)
+            if (currentState.masking && currentState.maskDb > 0) {
+                const bufSize = audioContext.sampleRate;
+                const noiseBuffer = audioContext.createBuffer(1, bufSize, audioContext.sampleRate);
+                const output = noiseBuffer.getChannelData(0);
+                for (let i = 0; i < bufSize; i++) {
+                    output[i] = Math.random() * 2 - 1;
+                }
+                noiseSource = audioContext.createBufferSource();
+                noiseSource.buffer = noiseBuffer;
+                noiseSource.loop = true;
+
+                noiseGainNode = audioContext.createGain();
+                const maskNorm = Math.max(0, Math.min(1, currentState.maskDb / 120));
+                const nGain = 0.003 + maskNorm * 0.045;
+                noiseGainNode.gain.setValueAtTime(0.0001, now);
+                noiseGainNode.gain.linearRampToValueAtTime(nGain, now + 0.02);
+
+                let lastNode = noiseSource;
+                if (currentState.maskType === 'NBN') {
+                    const filter = audioContext.createBiquadFilter();
+                    filter.type = 'bandpass';
+                    filter.frequency.setValueAtTime(freq, now);
+                    filter.Q.setValueAtTime(4.5, now);
+                    lastNode.connect(filter);
+                    lastNode = filter;
+                }
+
+                lastNode.connect(noiseGainNode);
+                if (typeof audioContext.createStereoPanner === 'function') {
+                    const mPanner = audioContext.createStereoPanner();
+                    mPanner.pan.setValueAtTime(currentState.maskEar === 'left' ? -0.85 : 0.85, now);
+                    noiseGainNode.connect(mPanner);
+                    mPanner.connect(audioContext.destination);
+                } else {
+                    noiseGainNode.connect(audioContext.destination);
+                }
+                noiseSource.start(now);
+            }
+        } catch (e) { }
     }
 
     checkPatientResponse(freq, db, ear);
@@ -134,13 +214,44 @@ function playTone(freq, db, ear) {
 
 function stopTone() {
     if (oscillator) {
-        try { oscillator.stop(); } catch (e) { }
+        try {
+            if (gainNode && audioContext) {
+                gainNode.gain.setTargetAtTime(0.0001, audioContext.currentTime, 0.01);
+            }
+            oscillator.stop(audioContext ? audioContext.currentTime + 0.02 : 0);
+        } catch (e) {
+            try { oscillator.stop(); } catch (err) { }
+        }
         oscillator = null;
+        gainNode = null;
+    }
+    if (noiseSource) {
+        try {
+            if (noiseGainNode && audioContext) {
+                noiseGainNode.gain.setTargetAtTime(0.0001, audioContext.currentTime, 0.01);
+            }
+            noiseSource.stop(audioContext ? audioContext.currentTime + 0.02 : 0);
+        } catch (e) {
+            try { noiseSource.stop(); } catch (err) { }
+        }
+        noiseSource = null;
+        noiseGainNode = null;
     }
 }
 
+function getOcclusionEffect(caseData, maskEar, mode, freq, occlusionOn, headphoneType) {
+    if (!occlusionOn || mode !== 'bone' || headphoneType === 'insert') return 0;
+    const air = maskEar === 'right' ? caseData.right[freq] : caseData.left[freq];
+    const bone = maskEar === 'right' ? caseData.boneRight[freq] : caseData.boneLeft[freq];
+    if (air === undefined || bone === undefined) return 0;
+    if ((air - bone) > 10) return 0;
+    if (freq === 250 || freq === 500) return 15;
+    if (freq === 1000) return 10;
+    return 0;
+}
+
 // --- HASTA YANITI (GELİŞMİŞ MASKELEME + PLATO MANTIĞI) ---
-function evaluatePatientPhysics(caseData, testEar, mode, freq, signalDb, maskingOn, maskEar, maskDb, maskType) {
+function evaluatePatientPhysics(caseData, testEar, mode, freq, signalDb, maskingOn, maskEar, maskDb, maskType, headphoneType = 'supra', occlusionOn = false) {
     const nonTestEar = testEar === 'right' ? 'left' : 'right';
 
     const getCaseThresh = (ear, m, f) => {
@@ -162,15 +273,21 @@ function evaluatePatientPhysics(caseData, testEar, mode, freq, signalDb, masking
     const testEarBoneThreshold = getCaseBone(testEar, freq);
     const nonTestBoneThreshold = getCaseBone(nonTestEar, freq);
 
-    // 2. KROS İŞİTME (Sinyal IA: kemikte 0 dB, havada 40 dB)
-    const signalIA = (mode === 'bone') ? 0 : 40;
+    // 2. KROS İŞİTME (Kulaklık tipine göre hava IA: Supra 40 dB, İnsert 60 dB; kemik IA: 0 dB)
+    const headphoneIA = (headphoneType === 'insert') ? 60 : 40;
+    const signalIA = (mode === 'bone') ? 0 : headphoneIA;
     const crossOverLevel = signalDb - signalIA;
 
-    // 3. MASKELEME ETKİSİ (Maske kulaklıkla verildiği için maske IA her zaman 40 dB)
-    const maskIA = 40;
+    // 3. MASKELEME ETKİSİ
+    const maskIA = headphoneIA;
     let maskingEffectOnMaskEar = 0;
     let overmaskingEffect = 0;
     let isOvermasking = false;
+    let occlusionShift = 0;
+
+    if (maskingOn) {
+        occlusionShift = getOcclusionEffect(caseData, maskEar, mode, freq, occlusionOn, headphoneType);
+    }
 
     if (maskingOn && maskDb > 0) {
         const maskEarAirThreshold = (maskEar === 'right') ? caseData.right[freq] : caseData.left[freq];
@@ -199,7 +316,7 @@ function evaluatePatientPhysics(caseData, testEar, mode, freq, signalDb, masking
 
     if (maskingOn) {
         if (maskEar === nonTestEar) {
-            effectiveNonTestBone = nonTestBoneThreshold + maskingEffectOnMaskEar;
+            effectiveNonTestBone = nonTestBoneThreshold - occlusionShift + maskingEffectOnMaskEar;
         } else if (maskEar === testEar) {
             effectiveTestThreshold = testEarThreshold + maskingEffectOnMaskEar;
         }
@@ -216,6 +333,7 @@ function evaluatePatientPhysics(caseData, testEar, mode, freq, signalDb, masking
         valid: true,
         heard,
         isOvermasking,
+        occlusionShift,
         effectiveTestThreshold,
         effectiveNonTestBone,
         apparentThreshold
@@ -236,7 +354,9 @@ function checkPatientResponse(freq, dbRef, earRef) {
         currentState.masking,
         maskEar,
         currentState.maskDb,
-        currentState.maskType
+        currentState.maskType,
+        currentState.headphoneType,
+        currentState.occlusionEnabled
     );
 
     if (!physics.valid) return showResponseLight(false);
@@ -283,7 +403,7 @@ function getBoneThreshold(ear, freq) {
     return val || 0;
 }
 
-// Plato log'u güncelle (UI)
+// Plato log'u güncelle (UI + Mini Grafik)
 function updatePlateauLog() {
     const logEl = document.getElementById('plateau-log');
     const statusEl = document.getElementById('plateau-status');
@@ -295,11 +415,12 @@ function updatePlateauLog() {
         logEl.innerHTML = '<span style="color:#64748b;">Henüz veri yok</span>';
         statusEl.innerText = '—';
         statusEl.style.color = '#64748b';
+        drawPlateauChart();
         return;
     }
 
     let html = '';
-    recentLogs.forEach((entry, i) => {
+    recentLogs.forEach((entry) => {
         const icon = entry.heard ? '🔴' : '⚫';
         const maskLabel = entry.maskEar === 'right' ? 'R' : 'L';
         html += `<div style="margin-bottom:2px;">${icon} ${entry.freq}Hz | ${entry.signalDb}dB | Maske:${entry.maskDb}dB→${maskLabel} ${entry.isOvermasking ? '⚠️' : ''}</div>`;
@@ -319,9 +440,118 @@ function updatePlateauLog() {
         statusEl.style.color = '#f59e0b';
     }
 
+    drawPlateauChart(plateauResult);
+
     // Scroll to bottom
     const container = document.getElementById('plateau-log-container');
     if (container) container.scrollTop = container.scrollHeight;
+}
+
+function drawPlateauChart(plateauResult) {
+    const pCanvas = document.getElementById('plateauChartCanvas');
+    if (!pCanvas || typeof pCanvas.getContext !== 'function') return;
+    const pCtx = pCanvas.getContext('2d');
+    const w = pCanvas.width;
+    const h = pCanvas.height;
+
+    pCtx.clearRect(0, 0, w, h);
+    pCtx.fillStyle = '#0b1220';
+    pCtx.fillRect(0, 0, w, h);
+
+    const padL = 28;
+    const padR = 10;
+    const padT = 14;
+    const padB = 18;
+    const cw = w - padL - padR;
+    const ch = h - padT - padB;
+
+    // Eksenler
+    pCtx.strokeStyle = '#1e293b';
+    pCtx.lineWidth = 1;
+    pCtx.beginPath();
+    pCtx.moveTo(padL, padT);
+    pCtx.lineTo(padL, h - padB);
+    pCtx.lineTo(w - padR, h - padB);
+    pCtx.stroke();
+
+    pCtx.fillStyle = '#64748b';
+    pCtx.font = '9px sans-serif';
+    pCtx.textAlign = 'left';
+    pCtx.fillText('dB', 4, padT + 6);
+    pCtx.textAlign = 'right';
+    pCtx.fillText('Maske (dB)', w - padR, h - 4);
+
+    const activeFreq = FREQUENCIES[currentState.freqIndex];
+    let entries = maskingLog.filter(e =>
+        e.freq === activeFreq &&
+        e.testEar === currentState.ear &&
+        e.conduction === currentState.conduction
+    );
+    if (entries.length === 0) entries = maskingLog.slice(-15);
+
+    if (entries.length === 0) {
+        pCtx.fillStyle = '#475569';
+        pCtx.font = '10px sans-serif';
+        pCtx.textAlign = 'center';
+        pCtx.fillText('Maskeli test yaptıkça plato eğrisi burada çizilir', w / 2, h / 2 + 3);
+        return;
+    }
+
+    const toX = (mDb) => padL + (Math.max(0, Math.min(110, mDb)) / 110) * cw;
+    const toY = (sDb) => padT + (Math.max(0, Math.min(130, sDb - MIN_DB)) / 130) * ch;
+
+    // Plato bandı vurgusu
+    if (plateauResult && plateauResult.found) {
+        const py = toY(plateauResult.threshold);
+        pCtx.fillStyle = 'rgba(16, 185, 129, 0.14)';
+        pCtx.fillRect(padL, py - 7, cw, 14);
+        pCtx.strokeStyle = 'rgba(16, 185, 129, 0.7)';
+        pCtx.setLineDash([3, 3]);
+        pCtx.beginPath();
+        pCtx.moveTo(padL, py);
+        pCtx.lineTo(w - padR, py);
+        pCtx.stroke();
+        pCtx.setLineDash([]);
+    }
+
+    // Duyulan noktalar arası bağlantı (artan maskDb sırasıyla)
+    const heardEntries = [...entries].filter(e => e.heard).sort((a, b) => a.maskDb - b.maskDb);
+    if (heardEntries.length >= 2) {
+        pCtx.beginPath();
+        pCtx.strokeStyle = 'rgba(59, 130, 246, 0.55)';
+        pCtx.lineWidth = 1.5;
+        heardEntries.forEach((e, idx) => {
+            const x = toX(e.maskDb);
+            const y = toY(e.signalDb);
+            if (idx === 0) pCtx.moveTo(x, y);
+            else pCtx.lineTo(x, y);
+        });
+        pCtx.stroke();
+    }
+
+    // Noktalar
+    entries.forEach(e => {
+        const x = toX(e.maskDb);
+        const y = toY(e.signalDb);
+        pCtx.beginPath();
+        if (e.isOvermasking) {
+            pCtx.fillStyle = '#ef4444';
+            pCtx.moveTo(x, y - 4);
+            pCtx.lineTo(x + 4, y + 3);
+            pCtx.lineTo(x - 4, y + 3);
+            pCtx.closePath();
+            pCtx.fill();
+        } else if (e.heard) {
+            pCtx.fillStyle = '#10b981';
+            pCtx.arc(x, y, 3.5, 0, Math.PI * 2);
+            pCtx.fill();
+        } else {
+            pCtx.strokeStyle = '#94a3b8';
+            pCtx.lineWidth = 1.4;
+            pCtx.arc(x, y, 3, 0, Math.PI * 2);
+            pCtx.stroke();
+        }
+    });
 }
 
 // Plato tespit: Aynı frekans + kulak + iletim tipinde, 3 ardışık farklı maskDb'de aynı threshold (heard/not aynı)
@@ -467,13 +697,17 @@ function setMaskEar(ear) {
 
 function showResponseLight(active) {
     const light = document.getElementById('response-light');
-    if (active) {
-        light.classList.add('active');
-        // Rastgele gecikme ile söndür (gerçekçilik için)
-        // Kullanıcı butondan elini çekince sönmeli aslında.
-    } else {
-        light.classList.remove('active');
-    }
+    if (light) light.classList.toggle('active', !!active);
+
+    const stickyPill = document.getElementById('sticky-response-pill');
+    const stickyText = document.getElementById('sticky-response-text');
+    if (stickyPill) stickyPill.classList.toggle('active', !!active);
+    if (stickyText) stickyText.innerText = active ? 'HASTA DUYDU!' : 'Yanıt Bekleniyor';
+
+    const devStrip = document.getElementById('device-response-strip');
+    const devText = document.getElementById('device-response-text');
+    if (devStrip) devStrip.classList.toggle('active', !!active);
+    if (devText) devText.innerText = active ? 'Hasta Duydu!' : 'Bekleniyor';
 }
 
 function presentTone(isActive) {
@@ -509,6 +743,7 @@ function changeDb(amount) {
     if (newDb >= MIN_DB && newDb <= MAX_DB) {
         currentState.db = newDb;
         updateScreen();
+        drawAudiogram();
     }
 }
 
@@ -531,8 +766,71 @@ function setConduction(mode) {
 }
 
 function updateScreen() {
-    document.getElementById('screen-freq').innerText = FREQUENCIES[currentState.freqIndex] + " Hz";
-    document.getElementById('screen-db').innerText = currentState.db + " dB";
+    const freqStr = FREQUENCIES[currentState.freqIndex] + " Hz";
+    const dbStr = currentState.db + " dB";
+    document.getElementById('screen-freq').innerText = freqStr;
+    document.getElementById('screen-db').innerText = dbStr;
+    const readout = document.getElementById('canvas-cursor-readout');
+    if (readout) readout.innerText = `${freqStr} • ${dbStr}`;
+}
+
+function canvasEventToFreqDb(e) {
+    if (!canvas || !width || !height) return null;
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const graphW = width - 2 * MARGIN;
+    const graphH = height - 2 * MARGIN;
+
+    if (x < MARGIN - 20 || x > width - MARGIN + 20 || y < MARGIN - 15 || y > height - MARGIN + 15) {
+        return null;
+    }
+
+    const normX = Math.max(0, Math.min(1, (x - MARGIN) / graphW));
+    const normY = Math.max(0, Math.min(1, (y - MARGIN) / graphH));
+
+    const freqIndex = Math.round(normX * (FREQUENCIES.length - 1));
+    const rawDb = MIN_DB + normY * (MAX_DB - MIN_DB);
+    const snappedDb = Math.max(MIN_DB, Math.min(MAX_DB, Math.round(rawDb / 5) * 5));
+
+    return { freqIndex, db: snappedDb };
+}
+
+function setupCanvasInteractions() {
+    const c = document.getElementById('audiogramCanvas');
+    if (!c || typeof c.addEventListener !== 'function') return;
+
+    c.addEventListener('mousemove', (e) => {
+        const res = canvasEventToFreqDb(e);
+        const readout = document.getElementById('canvas-cursor-readout');
+        if (res && readout) {
+            readout.innerText = `${FREQUENCIES[res.freqIndex]} Hz • ${res.db} dB`;
+        }
+    });
+
+    c.addEventListener('mouseleave', () => {
+        updateScreen();
+    });
+
+    c.addEventListener('click', (e) => {
+        const res = canvasEventToFreqDb(e);
+        if (!res) return;
+        currentState.freqIndex = res.freqIndex;
+        currentState.db = res.db;
+        updateScreen();
+        drawAudiogram();
+        if (odyoMode === 'masking-practice') updatePracticeTargetBanner();
+    });
+
+    c.addEventListener('dblclick', (e) => {
+        const res = canvasEventToFreqDb(e);
+        if (!res) return;
+        currentState.freqIndex = res.freqIndex;
+        currentState.db = res.db;
+        updateScreen();
+        markThreshold(false);
+        if (odyoMode === 'masking-practice') updatePracticeTargetBanner();
+    });
 }
 
 // --- ODYOGRAM (CANVAS) ---
@@ -569,7 +867,7 @@ function getCanvasXY(freq, db) {
     return { x, y };
 }
 
-function drawSingleAudiogramSymbol(x, y, ear, mode, color, masked) {
+function drawSingleAudiogramSymbol(x, y, ear, mode, color, masked, nr = false) {
     ctx.fillStyle = color;
     ctx.strokeStyle = color;
     ctx.lineWidth = 2.2;
@@ -618,6 +916,19 @@ function drawSingleAudiogramSymbol(x, y, ear, mode, color, masked) {
         } else {
             ctx.fillText(masked ? ']' : '>', x + 3, y + 5);
         }
+    }
+
+    // Yanıt Yok (NR) aşağı ok sembolü
+    if (nr) {
+        const dir = ear === 'right' ? -1 : 1;
+        ctx.beginPath();
+        ctx.lineWidth = 2;
+        ctx.moveTo(x + dir * 4, y + 6);
+        ctx.lineTo(x + dir * 10, y + 16);
+        ctx.moveTo(x + dir * 5, y + 15);
+        ctx.lineTo(x + dir * 10, y + 16);
+        ctx.lineTo(x + dir * 11, y + 11);
+        ctx.stroke();
     }
 }
 
@@ -679,6 +990,21 @@ function drawAudiogram() {
         drawPoints(userPoints, userPointMeta, 'right', 'bone', '#ef4444');
         drawPoints(userPoints, userPointMeta, 'left', 'bone', '#3b82f6');
     }
+
+    // Aktif imleç hedefi (cihazdaki frekans ve dB kesişimi)
+    const cursorPt = getCanvasXY(FREQUENCIES[currentState.freqIndex], currentState.db);
+    if (cursorPt) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cursorPt.x, cursorPt.y, 9, 0, 2 * Math.PI);
+        ctx.strokeStyle = currentState.ear === 'right' ? 'rgba(239, 68, 68, 0.35)' : 'rgba(59, 130, 246, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([2, 2]);
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    updatePtaSummary();
 }
 
 function drawPoints(pointsMap, metaMap, ear, mode, color) {
@@ -687,16 +1013,27 @@ function drawPoints(pointsMap, metaMap, ear, mode, color) {
 
     if (keys.length === 0) return;
 
-    // Çizgi
+    const isNR = (f) => !!(metaMap && metaMap[ear] && metaMap[ear][mode] && metaMap[ear][mode][f] && metaMap[ear][mode][f].nr);
+
+    // Çizgi (NR noktalarına bağlanmaz)
     ctx.beginPath();
     ctx.strokeStyle = color;
     ctx.lineWidth = 2;
+    let penDown = false;
 
-    keys.forEach((freq, i) => {
+    keys.forEach((freq) => {
+        if (isNR(freq)) {
+            penDown = false;
+            return;
+        }
         const pt = getCanvasXY(freq, points[freq]);
         if (!pt) return;
-        if (i === 0) ctx.moveTo(pt.x, pt.y);
-        else ctx.lineTo(pt.x, pt.y);
+        if (!penDown) {
+            ctx.moveTo(pt.x, pt.y);
+            penDown = true;
+        } else {
+            ctx.lineTo(pt.x, pt.y);
+        }
     });
     if (mode === 'bone') ctx.setLineDash([5, 5]);
     else ctx.setLineDash([]);
@@ -708,9 +1045,59 @@ function drawPoints(pointsMap, metaMap, ear, mode, color) {
     keys.forEach(freq => {
         const pt = getCanvasXY(freq, points[freq]);
         if (!pt) return;
-        const isMasked = !!(metaMap && metaMap[ear] && metaMap[ear][mode] && metaMap[ear][mode][freq] && metaMap[ear][mode][freq].masked);
-        drawSingleAudiogramSymbol(pt.x, pt.y, ear, mode, color, isMasked);
+        const meta = metaMap && metaMap[ear] && metaMap[ear][mode] && metaMap[ear][mode][freq];
+        const isMasked = !!(meta && meta.masked);
+        drawSingleAudiogramSymbol(pt.x, pt.y, ear, mode, color, isMasked, isNR(freq));
     });
+}
+
+function classifyLossDegree(pta) {
+    if (pta <= 15) return 'Normal';
+    if (pta <= 25) return 'Çok Hafif';
+    if (pta <= 40) return 'Hafif';
+    if (pta <= 55) return 'Orta';
+    if (pta <= 70) return 'Orta-İleri';
+    if (pta <= 90) return 'İleri';
+    return 'Çok İleri';
+}
+
+function updatePtaSummary() {
+    const rightEl = document.getElementById('pta-right-box');
+    const leftEl = document.getElementById('pta-left-box');
+    if (!rightEl || !leftEl) return;
+
+    let srcPoints = userPoints;
+    if (odyoMode === 'masking-practice' && maskPracticeState.caseInfo) {
+        const info = maskPracticeState.caseInfo;
+        srcPoints = {
+            right: { air: { ...info.baselinePoints.right.air }, bone: { ...info.baselinePoints.right.bone } },
+            left: { air: { ...info.baselinePoints.left.air }, bone: { ...info.baselinePoints.left.bone } }
+        };
+        info.faultyTargets.forEach(t => {
+            const corr = maskPracticeState.corrections[t.id];
+            if (corr) srcPoints[t.ear][t.mode][t.freq] = corr.db;
+        });
+    }
+
+    const calcEar = (ear) => {
+        const ptaFreqs = [500, 1000, 2000, 4000];
+        const airVals = ptaFreqs.map(f => srcPoints[ear].air[f]).filter(v => v !== undefined);
+        const boneVals = ptaFreqs.map(f => srcPoints[ear].bone[f]).filter(v => v !== undefined);
+
+        const airPta = airVals.length ? Math.round(airVals.reduce((a, b) => a + b, 0) / airVals.length) : null;
+        const bonePta = boneVals.length ? Math.round(boneVals.reduce((a, b) => a + b, 0) / boneVals.length) : null;
+        const abg = (airPta !== null && bonePta !== null) ? Math.max(0, airPta - bonePta) : null;
+
+        const airTxt = airPta !== null ? `${airPta} dB (${classifyLossDegree(airPta)})` : '—';
+        const boneTxt = bonePta !== null ? `${bonePta} dB` : '—';
+        const abgTxt = abg !== null ? `${abg} dB` : '—';
+        return { airTxt, boneTxt, abgTxt };
+    };
+
+    const r = calcEar('right');
+    const l = calcEar('left');
+    rightEl.innerHTML = `<strong style="color:#ef4444;">Sağ Kulak (R)</strong><br>Hava PTA: <strong>${r.airTxt}</strong> • Kemik: <strong>${r.boneTxt}</strong> • ABG: <strong>${r.abgTxt}</strong>`;
+    leftEl.innerHTML = `<strong style="color:#3b82f6;">Sol Kulak (L)</strong><br>Hava PTA: <strong>${l.airTxt}</strong> • Kemik: <strong>${l.boneTxt}</strong> • ABG: <strong>${l.abgTxt}</strong>`;
 }
 
 function drawMaskingPracticeAudiogram() {
@@ -732,7 +1119,7 @@ function drawMaskingPracticeAudiogram() {
         const corr = maskPracticeState.corrections[t.id];
         if (corr) {
             mergedPoints[t.ear][t.mode][t.freq] = corr.db;
-            mergedMeta[t.ear][t.mode][t.freq] = { masked: corr.masked };
+            mergedMeta[t.ear][t.mode][t.freq] = { masked: corr.masked, nr: !!corr.nr };
         }
     });
 
@@ -799,14 +1186,14 @@ function drawMaskingPracticeAudiogram() {
     });
 }
 
-function markThreshold() {
+function markThreshold(isNR = false) {
     const freq = FREQUENCIES[currentState.freqIndex];
     const db = currentState.db;
     const ear = currentState.ear;
     const mode = currentState.conduction;
 
     if (odyoMode === 'masking-practice') {
-        markPracticeThreshold(ear, mode, freq, db);
+        markPracticeThreshold(ear, mode, freq, db, isNR);
         return;
     }
 
@@ -814,6 +1201,7 @@ function markThreshold() {
     userPoints[ear][mode][freq] = db;
     userPointMeta[ear][mode][freq] = {
         masked: currentState.masking,
+        nr: !!isNR,
         maskEar: currentState.maskEar,
         maskDb: currentState.maskDb,
         maskType: currentState.maskType
@@ -1076,6 +1464,7 @@ function resetDeviceControls() {
     currentState.maskDb = 0;
     currentState.maskEar = 'left';
     currentState.maskType = 'NBN';
+    currentState.headphoneType = 'supra';
     maskingLog = [];
 
     document.getElementById('masking-toggle').checked = false;
@@ -1083,10 +1472,13 @@ function resetDeviceControls() {
     document.getElementById('mask-db-display').innerText = '0 dB';
     const maskTypeSel = document.getElementById('mask-type');
     if (maskTypeSel) maskTypeSel.value = 'NBN';
+    const hpSel = document.getElementById('headphone-type');
+    if (hpSel) hpSel.value = 'supra';
     document.getElementById('plateau-log').innerHTML = '<span style="color:#64748b;">Henüz veri yok</span>';
     document.getElementById('plateau-status').innerText = '—';
     document.getElementById('plateau-status').style.color = '#64748b';
     document.getElementById('overmasking-warning').style.display = 'none';
+    drawPlateauChart();
     setMaskEar('left');
 
     document.querySelectorAll('.ear-btn').forEach(b => b.classList.remove('active'));
@@ -1103,9 +1495,13 @@ function getHint() {
         box.style.display = 'block';
         const target = maskPracticeState.caseInfo.faultyTargets[maskPracticeState.selectedTargetIndex] || maskPracticeState.caseInfo.faultyTargets[0];
         const nonTestLabel = target.recommendedMaskEar === 'right' ? 'Sağ (R)' : 'Sol (L)';
-        const iaVal = target.mode === 'bone' ? 0 : 40;
+        const hpIA = currentState.headphoneType === 'insert' ? 60 : 40;
+        const iaVal = target.mode === 'bone' ? 0 : hpIA;
         const nonTestAir = currentCase[target.recommendedMaskEar][target.freq];
-        box.innerText = `İpucu: ${target.freq} Hz ${target.mode === 'bone' ? 'kemik' : 'hava'} testinde IA = ${iaVal} dB'dir. Maske daima test edilmeyen ${nonTestLabel} kulağa (hava eşiği ${nonTestAir} dB) verilmeli ve overmasking sınırı aşılmamalıdır.`;
+        const extra = target.requiredHeadphoneType === 'insert'
+            ? ' Not: Supra-aural kulaklık ile plato oluşmuyorsa İnsert kulaklığa geçmeyi deneyin.'
+            : '';
+        box.innerText = `İpucu: ${target.freq} Hz ${target.mode === 'bone' ? 'kemik' : 'hava'} testinde sinyal IA = ${iaVal} dB, maske IA = ${hpIA} dB'dir. Maske daima test edilmeyen ${nonTestLabel} kulağa (hava eşiği ${nonTestAir} dB) verilmeli ve overmasking sınırı aşılmamalıdır.${extra}`;
         return;
     }
 
@@ -1274,6 +1670,16 @@ function changeMaskType() {
     if (sel) currentState.maskType = sel.value;
 }
 
+function changeHeadphoneType() {
+    const sel = document.getElementById('headphone-type');
+    if (sel) currentState.headphoneType = sel.value;
+}
+
+function toggleOcclusionEffect() {
+    const chk = document.getElementById('occlusion-toggle');
+    currentState.occlusionEnabled = !!(chk && chk.checked);
+}
+
 function clearPlateauLog() {
     maskingLog = [];
     updatePlateauLog();
@@ -1299,7 +1705,8 @@ const MASK_ERROR_LABELS = {
     unmasked: 'Maskeleme Yapılmamış (Gölge Eğrisi)',
     undermasking: 'Yetersiz Maskeleme (Undermasking)',
     overmasking: 'Aşırı Maskeleme (Overmasking)',
-    wrong_ear: 'Yanlış Kulağa Maskeleme'
+    wrong_ear: 'Yanlış Kulağa Maskeleme',
+    masking_dilemma: 'Maskeleme İkilemi (Masking Dilemma)'
 };
 
 function loadMaskPracticeStats() {
@@ -1389,20 +1796,22 @@ function changeMaskDifficulty() {
     newMaskingPracticeCase(false);
 }
 
-function computeSafeMaskBounds(caseData, ear, mode, freq) {
+function computeSafeMaskBounds(caseData, ear, mode, freq, headphoneType = 'supra', occlusionOn = false) {
     const nonTestEar = ear === 'right' ? 'left' : 'right';
-    const IA = (mode === 'bone') ? 0 : 40;
+    const headphoneIA = (headphoneType === 'insert') ? 60 : 40;
+    const signalIA = (mode === 'bone') ? 0 : headphoneIA;
     const testThresh = (mode === 'bone')
         ? (ear === 'right' ? caseData.boneRight[freq] : caseData.boneLeft[freq])
         : caseData[ear][freq];
     const testBone = (ear === 'right' ? caseData.boneRight[freq] : caseData.boneLeft[freq]);
     const nonTestAir = caseData[nonTestEar][freq];
     const nonTestBone = (nonTestEar === 'right' ? caseData.boneRight[freq] : caseData.boneLeft[freq]);
+    const occlusionShift = getOcclusionEffect(caseData, nonTestEar, mode, freq, occlusionOn, headphoneType);
 
     // Effective masking formula consistent with evaluatePatientPhysics
-    const exactMin = nonTestAir + (testThresh - IA - nonTestBone);
+    const exactMin = nonTestAir + (testThresh - signalIA - (nonTestBone - occlusionShift));
     const minSafeMask = Math.max(nonTestAir + 5, Math.ceil((exactMin + 5) / 5) * 5);
-    const maxSafeMask = testBone + 35; // < testBone + 40
+    const maxSafeMask = testBone + (headphoneIA - 5); // < testBone + headphoneIA
 
     return { minSafeMask, maxSafeMask, recommendedMaskEar: nonTestEar, trueDb: testThresh };
 }
@@ -1787,6 +2196,62 @@ function buildMaskingPracticeCase(difficultyFilter) {
 
                 return { caseData, targets, anamnez, explanation };
             }
+        },
+
+        // 8. ZOR VAKA: MASKELEME İKİLEMİ (MASKING DILEMMA — İnsert kulaklık gerekli)
+        {
+            errorType: 'masking_dilemma',
+            difficulty: 'hard',
+            difficultyLabel: 'Zor',
+            title: 'Bilateral İletim Kaybı — Maskeleme İkilemi (İnsert Kulaklık)',
+            build: () => {
+                const testEar = pick(['right', 'left']);
+                const nonTestEar = testEar === 'right' ? 'left' : 'right';
+
+                // Bilateral 40-45 dB ABG: ntAir 50, ntBone 10; tAir 60, tBone 15
+                // Supra-aural (IA=40): min=60, max=50 => İmkansız!
+                // İnsert (IA=60): min=60, max=70 => Güvenli plato penceresi açılır!
+                const ntAir = { 125: 50, 250: 50, 500: 50, 1000: 50, 2000: 50, 4000: 55, 8000: 55 };
+                const ntBone = { 500: 10, 1000: 10, 2000: 10, 4000: 15 };
+                const tAir = { 125: 55, 250: 60, 500: 60, 1000: 60, 2000: 60, 4000: 65, 8000: 65 };
+                const tBone = { 500: 15, 1000: 15, 2000: 15, 4000: 20 };
+
+                const caseData = {
+                    right: testEar === 'right' ? tAir : ntAir,
+                    left: testEar === 'left' ? tAir : ntAir,
+                    boneRight: testEar === 'right' ? tBone : ntBone,
+                    boneLeft: testEar === 'left' ? tBone : ntBone
+                };
+
+                const targetFreqs = [1000, 2000];
+                const targets = targetFreqs.map(freq => {
+                    const prevMaskDb = 60;
+                    // Supra-aural ile 60 dB verildiğinde overmasking olur!
+                    const phys = evaluatePatientPhysics(caseData, testEar, 'bone', freq, 0, true, nonTestEar, prevMaskDb, 'NBN', 'supra', false);
+                    const bounds = computeSafeMaskBounds(caseData, testEar, 'bone', freq, 'insert', false);
+                    return {
+                        id: `${testEar}-bone-${freq}`,
+                        ear: testEar,
+                        mode: 'bone',
+                        freq,
+                        faultyDb: phys.apparentThreshold,
+                        prevMasking: true,
+                        prevMaskEar: nonTestEar,
+                        prevMaskDb,
+                        prevMaskType: 'NBN',
+                        prevNote: `Supra-aural ile ${nonTestEar === 'right' ? 'Sağ' : 'Sol'} ${prevMaskDb} dB NBN`,
+                        requiredHeadphoneType: 'insert',
+                        ...bounds
+                    };
+                });
+
+                const tLabel = testEar === 'right' ? 'sağ' : 'sol';
+                const ntLabel = nonTestEar === 'right' ? 'sağ' : 'sol';
+                const anamnez = `Bilateral otoskleroz şüphesiyle gelen hastada her iki kulakta da geniş hava-kemik aralığı mevcut. ${tLabel === 'sağ' ? 'Sağ' : 'Sol'} kemik yolu testinde standart supra-aural kulaklıkla ${ntLabel} kulağa 60 dB maske verildiğinde Overmasking uyarısı çıkıyor; maske azaltıldığında ise gölge işitme başlıyor.`;
+                const explanation = `Bilateral büyük hava-kemik aralığı olan hastalarda supra-aural kulaklıkla (IA = 40 dB) gereken minimum maske (60 dB), overmasking sınırını (15 + 40 = 55 dB) aştığı için "Maskeleme İkilemi" oluşur. Çözüm: Cihazda Kulaklık Tipini "İnsert (IA 60)" seçerek IA'yı yükseltmek ve ${targets[0].minSafeMask}-${targets[0].maxSafeMask} dB aralığında güvenli plato bulmaktır.`;
+
+                return { caseData, targets, anamnez, explanation };
+            }
         }
     ];
 
@@ -1980,7 +2445,7 @@ function hasPlateauForTarget(ear, mode, freq) {
     });
 }
 
-function markPracticeThreshold(ear, mode, freq, db) {
+function markPracticeThreshold(ear, mode, freq, db, isNR = false) {
     const info = maskPracticeState.caseInfo;
     if (!info) return;
 
@@ -2000,15 +2465,20 @@ function markPracticeThreshold(ear, mode, freq, db) {
         currentState.masking,
         currentState.maskEar,
         currentState.maskDb,
-        currentState.maskType
+        currentState.maskType,
+        currentState.headphoneType,
+        currentState.occlusionEnabled
     );
 
     maskPracticeState.corrections[target.id] = {
         db,
+        nr: !!isNR,
         masked: currentState.masking,
         maskEar: currentState.maskEar,
         maskDb: currentState.maskDb,
         maskType: currentState.maskType,
+        headphoneType: currentState.headphoneType,
+        occlusionEnabled: currentState.occlusionEnabled,
         plateauReached: currentState.masking ? hasPlateauForTarget(ear, mode, freq) : false,
         hadOvermasking: phys.isOvermasking
     };
@@ -2046,10 +2516,22 @@ function checkMaskingPractice() {
         const modeLabel = t.mode === 'bone' ? 'Kemik' : 'Hava';
         const recMaskLabel = t.recommendedMaskEar === 'right' ? 'Sağ' : 'Sol';
 
-        const threshOk = Math.abs(corr.db - t.trueDb) <= 5;
+        const dynBounds = computeSafeMaskBounds(
+            info.trueCase,
+            t.ear,
+            t.mode,
+            t.freq,
+            corr.headphoneType || 'supra',
+            !!corr.occlusionEnabled
+        );
+        const minSafe = dynBounds.minSafeMask;
+        const maxSafe = dynBounds.maxSafeMask;
+
+        const threshOk = Math.abs(corr.db - t.trueDb) <= 5 && !corr.nr;
         const maskOnOk = corr.masked === true;
         const maskEarOk = maskOnOk && corr.maskEar === t.recommendedMaskEar;
-        const maskLevelOk = maskOnOk && !corr.hadOvermasking && corr.maskDb >= t.minSafeMask && corr.maskDb <= t.maxSafeMask;
+        const hpOk = !t.requiredHeadphoneType || corr.headphoneType === t.requiredHeadphoneType;
+        const maskLevelOk = maskOnOk && hpOk && !corr.hadOvermasking && minSafe <= maxSafe && corr.maskDb >= minSafe && corr.maskDb <= maxSafe;
 
         let itemScore = 0;
         if (threshOk) itemScore += perTargetWeight * 0.45;
@@ -2058,12 +2540,14 @@ function checkMaskingPractice() {
         totalScore += itemScore;
 
         const issues = [];
-        if (!threshOk) issues.push(`Eşik sapması (İşaretlenen: ${corr.db} dB, Gerçek: ${t.trueDb} dB)`);
+        if (corr.nr) issues.push('Bu vakada yanıt alınabiliyor, NR işaretlenmemeliydi');
+        else if (!threshOk) issues.push(`Eşik sapması (İşaretlenen: ${corr.db} dB, Gerçek: ${t.trueDb} dB)`);
         if (!maskOnOk) issues.push('Maskeleme açılmamış');
         else {
             if (!maskEarOk) issues.push(`Yanlış kulak maskelenmiş (Doğrusu: ${recMaskLabel})`);
-            if (corr.hadOvermasking || corr.maskDb > t.maxSafeMask) issues.push(`Overmasking (${corr.maskDb} dB > ${t.maxSafeMask} dB)`);
-            else if (corr.maskDb < t.minSafeMask) issues.push(`Undermasking (${corr.maskDb} dB < ${t.minSafeMask} dB)`);
+            if (!hpOk) issues.push('Masking Dilemma için İnsert kulaklığa (IA 60) geçilmeliydi');
+            else if (corr.hadOvermasking || corr.maskDb > maxSafe) issues.push(`Overmasking (${corr.maskDb} dB > ${maxSafe} dB)`);
+            else if (corr.maskDb < minSafe) issues.push(`Undermasking (${corr.maskDb} dB < ${minSafe} dB)`);
         }
 
         const statusBadge = issues.length === 0
@@ -2071,8 +2555,12 @@ function checkMaskingPractice() {
             : `<span style="color:#ef4444; font-weight:700;">❌ ${issues.join(' • ')}</span>`;
 
         const usedMaskTxt = corr.masked
-            ? `${corr.maskEar === 'right' ? 'Sağ' : 'Sol'} ${corr.maskDb} dB ${corr.maskType}`
+            ? `${corr.maskEar === 'right' ? 'Sağ' : 'Sol'} ${corr.maskDb} dB ${corr.maskType}${corr.headphoneType === 'insert' ? ' (İnsert)' : ''}`
             : 'Maskesiz';
+
+        const safeRangeTxt = minSafe <= maxSafe
+            ? `${recMaskLabel} ${minSafe}–${maxSafe} dB`
+            : `${recMaskLabel} ${t.minSafeMask}–${t.maxSafeMask} dB (İnsert ile)`;
 
         return `
             <div style="background:rgba(15,23,42,0.7); border:1px solid #334155; border-radius:8px; padding:10px 12px; margin-bottom:8px;">
@@ -2084,7 +2572,7 @@ function checkMaskingPractice() {
                     Hatalı: <span style="color:#f59e0b;">${t.faultyDb} dB</span> →
                     Sizin Eşik: <strong style="color:white;">${corr.db} dB</strong> (Gerçek: ${t.trueDb} dB) |
                     Sizin Maske: <strong style="color:white;">${usedMaskTxt}</strong>
-                    (Güvenli aralık: ${recMaskLabel} ${t.minSafeMask}–${t.maxSafeMask} dB)
+                    (Güvenli aralık: ${safeRangeTxt})
                 </div>
             </div>
         `;
